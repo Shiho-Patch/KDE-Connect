@@ -115,6 +115,7 @@
   <string name="error_not_reachable">裝置無法存取</string>
   <string name="error_already_paired">裝置已經配對</string>
   <string name="error_timed_out">逾時</string>
+  <string name="error_clocks_not_match">裝置時鐘不同步</string>
   <string name="error_canceled_by_user">使用者中斷</string>
   <string name="error_canceled_by_other_peer">被其他同等功能應用中斷</string>
   <string name="encryption_info_title">加密資訊</string>
@@ -156,9 +157,11 @@
   <string name="middle_click">傳送中鍵點擊</string>
   <string name="show_keyboard">顯示鍵盤</string>
   <string name="device_not_paired">裝置未配對</string>
+  <string name="pairing_duplicate_names">請小心：有多台裝置有相同的名稱。</string>
   <string name="request_pairing">請求配對</string>
   <string name="pairing_accept">接受</string>
   <string name="pairing_reject">拒絕</string>
+  <string name="pairing_explanation">配對兩台裝置會讓它們能夠互相存取。請只配對您自己的裝置。</string>
   <string name="settings">設定</string>
   <string name="mpris_play">播放</string>
   <string name="mpris_pause">暫停</string>
@@ -182,13 +185,15 @@
   <string name="mpris_notification_settings_title">顯示媒體控制通知</string>
   <string name="mpris_notification_settings_summary">無需開啟 KDE Con​​nect 即可控制您的媒體播放器</string>
   <string name="share_to">分享給…</string>
-  <string name="unreachable_device">%s（無法存取）</string>
+  <string name="unreachable_device_dynamic_shortcut">%s (✕)</string>
   <string name="unreachable_device_url_share_text">若分享網址 (URL) 到無法存取的裝置，將在該裝置變得可存取後再傳送過去。\n\n</string>
+  <string name="protocol_version">協定版本：</string>
   <string name="protocol_version_newer">此裝置使用較新的通訊協定版本</string>
   <string name="plugin_settings_with_name">%s的設定</string>
   <string name="invalid_device_name">無效的裝置名稱</string>
   <string name="shareplugin_text_saved">已接收文字，並且儲存到剪貼簿</string>
   <string name="custom_devices_settings">自訂裝置列表</string>
+  <string name="custom_devices_settings_summary">已成功加入 %d 台裝置</string>
   <string name="custom_device_list">透過 IP 新增裝置</string>
   <string name="custom_device_deleted">自訂裝置已刪除</string>
   <string name="custom_device_list_help">如果未自動偵測到您的裝置，您可以透過點擊「浮動操作按鈕」來新增其 IP 位址或主機名稱</string>
@@ -298,6 +303,8 @@
   <string name="devices">裝置</string>
   <string name="settings_rename">裝置名稱</string>
   <string name="settings_dark_mode">暗色主題</string>
+  <string name="settings_export_logs">匯出 KDE Connect 紀錄</string>
+  <string name="settings_export_logs_text">產生包含執行資訊的檔案來幫助發現問題。</string>
   <string name="settings_more_settings_title">更多設定</string>
   <string name="settings_more_settings_text">各裝置設定可在裝置內的「外掛程式設定」底下找到。</string>
   <string name="setting_persistent_notification">顯示一致設定</string>
@@ -412,4 +419,9 @@
   <string name="mpris_keepwatching_settings_title">繼續播放</string>
   <string name="mpris_keepwatching_settings_summary">顯示無聲通知以在關閉媒體後繼續在此裝置上播放</string>
   <string name="notification_channel_keepwatching">繼續播放</string>
+  <string name="ping_result">成功傳送測試封包，花費 %1$d 毫秒</string>
+  <string name="ping_failed">無法向裝置傳送測試封包</string>
+  <string name="ping_in_progress">正在傳送測試封包…</string>
+  <string name="device_host_invalid">主機是無效的。請使用有效的主機名稱、IPv4 位址或 IPv6 位址</string>
+  <string name="device_host_duplicate">主機已在清單中</string>
 </resources>

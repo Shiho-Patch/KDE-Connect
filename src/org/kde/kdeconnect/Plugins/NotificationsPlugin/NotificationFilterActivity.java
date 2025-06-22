@@ -9,6 +9,8 @@ package org.kde.kdeconnect.Plugins.NotificationsPlugin;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.LauncherActivityInfo;
+import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
@@ -16,6 +18,10 @@ import android.graphics.Canvas;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.os.Process;
+import android.os.UserHandle;
+import android.os.UserManager;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -27,25 +33,30 @@ import android.widget.CheckBox;
 import android.widget.CheckedTextView;
 import android.widget.ListView;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SearchView;
 import androidx.core.widget.TextViewCompat;
 
 import com.google.android.material.materialswitch.MaterialSwitch;
 
 import org.kde.kdeconnect.Helpers.ThreadHelper;
+import org.kde.kdeconnect.base.BaseActivity;
 import org.kde.kdeconnect_tp.R;
 import org.kde.kdeconnect_tp.databinding.ActivityNotificationFilterBinding;
 
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+
+import kotlin.Lazy;
+import kotlin.LazyKt;
 
 //TODO: Turn this into a PluginSettingsFragment
-public class NotificationFilterActivity extends AppCompatActivity {
-    private ActivityNotificationFilterBinding binding;
+public class NotificationFilterActivity extends BaseActivity<ActivityNotificationFilterBinding> {
+
     private AppDatabase appDatabase;
     private String prefKey;
 
@@ -60,6 +71,14 @@ public class NotificationFilterActivity extends AppCompatActivity {
     // This variable stores all app information and serves as a data source for filtering.
     private List<AppListInfo> mAllApps;
     private List<AppListInfo> apps; // Filtered data.
+    
+    private final Lazy<ActivityNotificationFilterBinding> lazyBinding = LazyKt.lazy(() -> ActivityNotificationFilterBinding.inflate(getLayoutInflater()));
+
+    @NonNull
+    @Override
+    protected ActivityNotificationFilterBinding getBinding() {
+        return lazyBinding.getValue();
+    }
 
     class AppListAdapter extends BaseAdapter {
 
@@ -87,13 +106,13 @@ public class NotificationFilterActivity extends AppCompatActivity {
             if (position == 0) {
                 checkedTextView.setText(R.string.all);
                 TextViewCompat.setCompoundDrawablesRelativeWithIntrinsicBounds(checkedTextView, null, null, null, null);
-                binding.lvFilterApps.setItemChecked(position, appDatabase.getAllEnabled());
+                getBinding().lvFilterApps.setItemChecked(position, appDatabase.getAllEnabled());
             } else {
                 final AppListInfo info = apps.get(position - 1);
                 checkedTextView.setText(info.name);
                 TextViewCompat.setCompoundDrawablesRelativeWithIntrinsicBounds(checkedTextView, info.icon, null, null, null);
                 checkedTextView.setCompoundDrawablePadding((int) (8 * getResources().getDisplayMetrics().density));
-                binding.lvFilterApps.setItemChecked(position, info.isEnabled);
+                getBinding().lvFilterApps.setItemChecked(position, info.isEnabled);
             }
 
             return view;
@@ -105,14 +124,12 @@ public class NotificationFilterActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        binding = ActivityNotificationFilterBinding.inflate(getLayoutInflater());
-        setContentView(binding.getRoot());
         appDatabase = new AppDatabase(NotificationFilterActivity.this, false);
         if (getIntent()!= null){
             prefKey = getIntent().getStringExtra(NotificationsPlugin.getPrefKey());
         }
 
-        setSupportActionBar(binding.toolbarLayout.toolbar);
+        setSupportActionBar(getBinding().toolbarLayout.toolbar);
         Objects.requireNonNull(getSupportActionBar()).setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowHomeEnabled(true);
         SharedPreferences preferences = this.getSharedPreferences(prefKey, Context.MODE_PRIVATE);
@@ -124,17 +141,56 @@ public class NotificationFilterActivity extends AppCompatActivity {
             List<ApplicationInfo> appList = packageManager.getInstalledApplications(0);
             int count = appList.size();
 
-            AppListInfo[] allApps = new AppListInfo[count];
+            final Set<String> allPackageNames = new HashSet<>(count);
+            final List<AppListInfo> allApps = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
-                ApplicationInfo appInfo = appList.get(i);
-                allApps[i] = new AppListInfo();
-                allApps[i].pkg = appInfo.packageName;
-                allApps[i].name = appInfo.loadLabel(packageManager).toString();
-                allApps[i].icon = resizeIcon(appInfo.loadIcon(packageManager), 48);
-                allApps[i].isEnabled = appDatabase.isEnabled(appInfo.packageName);
+                final ApplicationInfo appInfo = appList.get(i);
+                AppListInfo appListInfo = new AppListInfo();
+                appListInfo.pkg = appInfo.packageName;
+                appListInfo.name = appInfo.loadLabel(packageManager).toString();
+                appListInfo.icon = resizeIcon(appInfo.loadIcon(packageManager), 48);
+                appListInfo.isEnabled = appDatabase.isEnabled(appInfo.packageName);
+
+                allApps.add(appListInfo);
+
+                allPackageNames.add(appInfo.packageName);
             }
-            Arrays.sort(allApps, (lhs, rhs) -> lhs.name.compareToIgnoreCase(rhs.name));
-            mAllApps = Arrays.asList(allApps);
+
+            // Find apps from work profile
+            try {
+                final UserHandle currentUser = Process.myUserHandle();
+                final LauncherApps launcher = (LauncherApps) getSystemService(Context.LAUNCHER_APPS_SERVICE);
+                final UserManager um = (UserManager) getSystemService(Context.USER_SERVICE);
+                final List<UserHandle> userProfiles = um.getUserProfiles();
+                for (final UserHandle userProfile : userProfiles) {
+                    if (userProfile.equals(currentUser)) {
+                        continue;
+                    }
+
+                    final List<LauncherActivityInfo> userActivityList = launcher.getActivityList(null, userProfile);
+                    for (final LauncherActivityInfo app : userActivityList) {
+                        if (allPackageNames.contains(app.getApplicationInfo().packageName)) {
+                            continue;
+                        }
+
+                        final ApplicationInfo appInfo = app.getApplicationInfo();
+                        AppListInfo appListInfo = new AppListInfo();
+                        appListInfo.pkg = appInfo.packageName;
+                        appListInfo.name = appInfo.loadLabel(packageManager).toString();
+                        appListInfo.icon = resizeIcon(appInfo.loadIcon(packageManager), 48);
+                        appListInfo.isEnabled = appDatabase.isEnabled(appInfo.packageName);
+
+                        allApps.add(appListInfo);
+
+                        allPackageNames.add(app.getApplicationInfo().packageName);
+                    }
+                }
+            } catch (final Exception e) {
+                Log.e("NotificationFilterActiv", "Failed to get apps from work profile", e);
+            }
+
+            allApps.sort((lhs, rhs) -> lhs.name.compareToIgnoreCase(rhs.name));
+            mAllApps = allApps;
             apps = new ArrayList<>(mAllApps);
             runOnUiThread(this::displayAppList);
         });
@@ -152,7 +208,7 @@ public class NotificationFilterActivity extends AppCompatActivity {
     }
 
     private void displayAppList() {
-        final ListView listView = binding.lvFilterApps;
+        final ListView listView = getBinding().lvFilterApps;
         AppListAdapter adapter = new AppListAdapter();
         listView.setAdapter(adapter);
         listView.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
@@ -233,7 +289,7 @@ public class NotificationFilterActivity extends AppCompatActivity {
         }
 
         listView.setVisibility(View.VISIBLE);
-        binding.spinner.setVisibility(View.GONE);
+        getBinding().spinner.setVisibility(View.GONE);
     }
 
     private Drawable resizeIcon(Drawable icon, int maxSize) {
@@ -284,7 +340,7 @@ public class NotificationFilterActivity extends AppCompatActivity {
                     }
                 }
 
-                ((AppListAdapter) binding.lvFilterApps.getAdapter()).notifyDataSetChanged();
+                ((AppListAdapter) getBinding().lvFilterApps.getAdapter()).notifyDataSetChanged();
                 return true;
             }
         });

@@ -7,6 +7,7 @@
 
 package org.kde.kdeconnect.UserInterface;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.preference.PreferenceManager;
@@ -16,7 +17,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.TooltipCompat;
 import androidx.recyclerview.widget.DividerItemDecoration;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -27,6 +27,8 @@ import com.google.android.material.snackbar.BaseTransientBottomBar;
 import com.google.android.material.snackbar.Snackbar;
 
 import org.kde.kdeconnect.DeviceHost;
+import org.kde.kdeconnect.Helpers.WindowHelper;
+import org.kde.kdeconnect.base.BaseActivity;
 import org.kde.kdeconnect_tp.R;
 import org.kde.kdeconnect_tp.databinding.ActivityCustomDevicesBinding;
 
@@ -34,9 +36,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Objects;
 
+import kotlin.Lazy;
+import kotlin.LazyKt;
 import kotlin.Unit;
 
-public class CustomDevicesActivity extends AppCompatActivity implements CustomDevicesAdapter.Callback {
+public class CustomDevicesActivity extends BaseActivity<ActivityCustomDevicesBinding> implements CustomDevicesAdapter.Callback {
     private static final String TAG_ADD_DEVICE_DIALOG = "AddDeviceDialog";
 
     private static final String KEY_CUSTOM_DEVLIST_PREFERENCE = "device_list_preference";
@@ -48,31 +52,33 @@ public class CustomDevicesActivity extends AppCompatActivity implements CustomDe
 
     private ArrayList<DeviceHost> customDeviceList;
     private EditTextAlertDialogFragment addDeviceDialog;
-    private SharedPreferences sharedPreferences;
     private CustomDevicesAdapter customDevicesAdapter;
     private DeletedCustomDevice lastDeletedCustomDevice;
     private int editingDeviceAtPosition;
+
+    private final Lazy<ActivityCustomDevicesBinding> lazyBinding = LazyKt.lazy(() -> ActivityCustomDevicesBinding.inflate(getLayoutInflater()));
+
+    @NonNull
+    @Override
+    protected ActivityCustomDevicesBinding getBinding() {
+        return lazyBinding.getValue();
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        final ActivityCustomDevicesBinding binding = ActivityCustomDevicesBinding.inflate(getLayoutInflater());
-        setContentView(binding.getRoot());
+        recyclerView = getBinding().recyclerView;
+        emptyListMessage = getBinding().emptyListMessage;
+        final FloatingActionButton fab = getBinding().floatingActionButton;
 
-        recyclerView = binding.recyclerView;
-        emptyListMessage = binding.emptyListMessage;
-        final FloatingActionButton fab = binding.floatingActionButton;
-
-        setSupportActionBar(binding.toolbarLayout.toolbar);
+        setSupportActionBar(getBinding().toolbarLayout.toolbar);
         Objects.requireNonNull(getSupportActionBar()).setDisplayHomeAsUpEnabled(true);
         getSupportActionBar().setDisplayShowHomeEnabled(true);
 
         fab.setOnClickListener(v -> showEditTextDialog(null));
 
-        sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
-
-        customDeviceList = getCustomDeviceList(sharedPreferences);
+        customDeviceList = getCustomDeviceList(this);
         customDeviceList.forEach(host -> host.checkReachable(() -> {
             runOnUiThread(() -> customDevicesAdapter.notifyDataSetChanged());
             return Unit.INSTANCE;
@@ -87,6 +93,9 @@ public class CustomDevicesActivity extends AppCompatActivity implements CustomDe
         recyclerView.setLayoutManager(new LinearLayoutManager(this, RecyclerView.VERTICAL, false));
         recyclerView.addItemDecoration(new DividerItemDecoration(this, DividerItemDecoration.VERTICAL));
         recyclerView.setAdapter(customDevicesAdapter);
+
+        WindowHelper.setupBottomPadding(recyclerView);
+        WindowHelper.setupBottomMargin(getBinding().floatingActionButton);
 
         addDeviceDialog = (EditTextAlertDialogFragment) getSupportFragmentManager().findFragmentByTag(TAG_ADD_DEVICE_DIALOG);
         if (addDeviceDialog != null) {
@@ -131,6 +140,7 @@ public class CustomDevicesActivity extends AppCompatActivity implements CustomDe
     }
 
     private void saveList() {
+        SharedPreferences sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
         String serialized = TextUtils.join(IP_DELIM, customDeviceList);
         sharedPreferences
                 .edit()
@@ -154,7 +164,8 @@ public class CustomDevicesActivity extends AppCompatActivity implements CustomDe
         return ipList;
     }
 
-    public static ArrayList<DeviceHost> getCustomDeviceList(SharedPreferences sharedPreferences) {
+    public static ArrayList<DeviceHost> getCustomDeviceList(Context context) {
+        SharedPreferences sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context);
         String deviceListPrefs = sharedPreferences.getString(KEY_CUSTOM_DEVLIST_PREFERENCE, "");
         ArrayList<DeviceHost> list = deserializeIpList(deviceListPrefs);
         list.sort(Comparator.comparing(DeviceHost::toString));
@@ -183,7 +194,7 @@ public class CustomDevicesActivity extends AppCompatActivity implements CustomDe
                     saveList();
                     showEmptyListMessageIfRequired();
                 })
-                .addCallback(new BaseTransientBottomBar.BaseCallback<Snackbar>() {
+                .addCallback(new BaseTransientBottomBar.BaseCallback<>() {
                     @Override
                     public void onDismissed(Snackbar transientBottomBar, int event) {
                         switch (event) {
@@ -239,11 +250,17 @@ public class CustomDevicesActivity extends AppCompatActivity implements CustomDe
                         showEmptyListMessageIfRequired();
                     }
                     else {
-                        Toast.makeText(addDeviceDialog.getContext(), R.string.device_host_duplicate, Toast.LENGTH_SHORT).show();
+                        Context context = addDeviceDialog.getContext();
+                        if (context != null) {
+                            Toast.makeText(addDeviceDialog.getContext(), R.string.device_host_duplicate, Toast.LENGTH_SHORT).show();
+                        }
                     }
                 }
                 else {
-                    Toast.makeText(addDeviceDialog.getContext(), R.string.device_host_invalid, Toast.LENGTH_SHORT).show();
+                    Context context = addDeviceDialog.getContext();
+                    if (context != null) {
+                        Toast.makeText(addDeviceDialog.getContext(), R.string.device_host_invalid, Toast.LENGTH_SHORT).show();
+                    }
                 }
             }
         }
@@ -255,8 +272,8 @@ public class CustomDevicesActivity extends AppCompatActivity implements CustomDe
     }
 
     private static class DeletedCustomDevice {
-        @NonNull DeviceHost hostnameOrIP;
-        int position;
+        @NonNull final DeviceHost hostnameOrIP;
+        final int position;
 
         DeletedCustomDevice(@NonNull DeviceHost hostnameOrIP, int position) {
             this.hostnameOrIP = hostnameOrIP;
@@ -267,6 +284,11 @@ public class CustomDevicesActivity extends AppCompatActivity implements CustomDe
     @Override
     public boolean onSupportNavigateUp() {
         super.onBackPressed();
+        return true;
+    }
+
+    @Override
+    public boolean isScrollable() {
         return true;
     }
 }

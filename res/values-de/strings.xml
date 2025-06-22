@@ -187,7 +187,6 @@
   <string name="mpris_notification_settings_title">Benachrichtigung zur Medienkontrolle anzeigen</string>
   <string name="mpris_notification_settings_summary">Die Steuerung der Medienwiedergabe auch dann erlauben wenn KDE Connect nicht geöffnet ist</string>
   <string name="share_to">Freigeben für ...</string>
-  <string name="unreachable_device">%s (nicht erreichbar)</string>
   <string name="unreachable_device_url_share_text">URLs, die mit einem nicht erreichbaren Gerät geteilt werden, werden zugestellt sobald es erreichbar wird.\n\n</string>
   <string name="protocol_version_newer">Dieses Gerät verwendet eine neuere Protokollversion</string>
   <string name="plugin_settings_with_name">%s-Einstellungen</string>
@@ -360,7 +359,7 @@
     <item>Hell</item>
     <item>Dunkel</item>
   </string-array>
-  <string name="report_bug">Probleme oder Wünsche berichten</string>
+  <string name="report_bug">Problem melden</string>
   <string name="donate">Spenden</string>
   <string name="source_code">Quelltext</string>
   <string name="licenses">Lizenzen</string>

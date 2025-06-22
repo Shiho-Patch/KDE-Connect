@@ -18,12 +18,14 @@ import android.widget.ArrayAdapter
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.edit
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.KdeConnect
+import org.kde.kdeconnect.UserInterface.List.DeviceItem
+import org.kde.kdeconnect.UserInterface.List.ListAdapter
 import org.kde.kdeconnect_tp.R
 import org.kde.kdeconnect_tp.databinding.WidgetRemoteCommandPluginDialogBinding
 import java.util.stream.Collectors
-import kotlin.streams.toList
 
 class RunCommandWidgetConfigActivity : AppCompatActivity() {
 
@@ -45,17 +47,10 @@ class RunCommandWidgetConfigActivity : AppCompatActivity() {
         val binding = WidgetRemoteCommandPluginDialogBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        val pairedDevices = KdeConnect.getInstance().devices.values.stream().filter(Device::isPaired).collect(Collectors.toList());
+        val pairedDevices = KdeConnect.getInstance().devices.values.stream().filter(Device::isPaired).collect(Collectors.toList())
 
-        binding.runCommandsDeviceList.adapter = object : ArrayAdapter<Device>(this, 0, pairedDevices) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val view : View = convertView ?: layoutInflater.inflate(R.layout.list_item_with_icon_entry, parent, false)
-                val device = pairedDevices[position]
-                view.findViewById<TextView>(R.id.list_item_entry_title).text = device.name
-                view.findViewById<ImageView>(R.id.list_item_entry_icon).setImageDrawable(device.icon)
-                return view
-            }
-        }
+        val list = ListAdapter(this, pairedDevices.map { DeviceItem(it) })
+        binding.runCommandsDeviceList.adapter = list
         binding.runCommandsDeviceList.setOnItemClickListener  { _, _, position, _ ->
             val deviceId = pairedDevices[position].deviceId
             saveWidgetDeviceIdPref(this, appWidgetId, deviceId)
@@ -76,9 +71,9 @@ private const val PREFS_NAME = "org.kde.kdeconnect_tp.WidgetProvider"
 private const val PREF_PREFIX_KEY = "appwidget_"
 
 internal fun saveWidgetDeviceIdPref(context: Context, appWidgetId: Int, deviceName: String) {
-    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-    prefs.putString(PREF_PREFIX_KEY + appWidgetId, deviceName)
-    prefs.apply()
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+        putString(PREF_PREFIX_KEY + appWidgetId, deviceName)
+    }
 }
 
 internal fun loadWidgetDeviceIdPref(context: Context, appWidgetId: Int): String? {
@@ -87,7 +82,7 @@ internal fun loadWidgetDeviceIdPref(context: Context, appWidgetId: Int): String?
 }
 
 internal fun deleteWidgetDeviceIdPref(context: Context, appWidgetId: Int) {
-    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-    prefs.remove(PREF_PREFIX_KEY + appWidgetId)
-    prefs.apply()
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+        remove(PREF_PREFIX_KEY + appWidgetId)
+    }
 }
