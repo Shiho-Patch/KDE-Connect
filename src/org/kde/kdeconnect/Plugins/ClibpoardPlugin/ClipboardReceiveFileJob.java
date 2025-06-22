@@ -1,7 +1,9 @@
 package org.kde.kdeconnect.Plugins.ClibpoardPlugin;
 
 import android.net.Uri;
+import android.os.Environment;
 import android.util.Log;
+import android.util.Pair;
 
 import androidx.core.content.FileProvider;
 import androidx.documentfile.provider.DocumentFile;
@@ -11,6 +13,7 @@ import org.apache.commons.io.IOUtils;
 import org.kde.kdeconnect.Device;
 import org.kde.kdeconnect.Helpers.FilesHelper;
 import org.kde.kdeconnect.NetworkPacket;
+import org.kde.kdeconnect.Plugins.SharePlugin.CompositeReceiveFileJob;
 import org.kde.kdeconnect.Plugins.SharePlugin.CompositeUploadFileJob;
 import org.kde.kdeconnect.Plugins.SharePlugin.ShareSettingsFragment;
 import org.kde.kdeconnect.async.BackgroundJob;
@@ -25,7 +28,7 @@ import java.util.Objects;
 
 /**
  * A type of {@link BackgroundJob} that reads clipboard file from another device.
- * In practise is a modified version of {@link org.kde.kdeconnect.Plugins.SharePlugin.CompositeReceiveFileJob}
+ * In practise is a modified version of {@link CompositeReceiveFileJob}
  * made for only receiving a single file, since there is no sense in sending multiple files to the clipboard.
  * <p>
  *     We receive the request as a {@link NetworkPacket}s.
@@ -44,7 +47,7 @@ public class ClipboardReceiveFileJob extends BackgroundJob<Device, Uri> {
     private final NetworkPacket currentNetworkPacket;
     private Boolean isRunning;
 
-    public ClipboardReceiveFileJob(Device device, NetworkPacket np, BackgroundJob.Callback<Uri> callBack) {
+    public ClipboardReceiveFileJob(Device device, NetworkPacket np, Callback<Uri> callBack) {
         super(device, callBack);
 
         currentNetworkPacket = np;
@@ -62,11 +65,14 @@ public class ClipboardReceiveFileJob extends BackgroundJob<Device, Uri> {
 
         try {
             DocumentFile fileDocument = null;
+            File rawFile = null;
 
             while (!isCancelled()) {
                 String currentFileName = currentNetworkPacket.getString("filename", Long.toString(System.currentTimeMillis()));
 
-                fileDocument = getDocumentFileFor(currentFileName);
+                Pair<File, DocumentFile> result = getDocumentFileFor(currentFileName);
+                rawFile = result.first;
+                fileDocument = result.second;
 
                 if (currentNetworkPacket.hasPayload()) {
                     outputStream = new BufferedOutputStream(getDevice().getContext().getContentResolver().openOutputStream(fileDocument.getUri()));
@@ -92,13 +98,12 @@ public class ClipboardReceiveFileJob extends BackgroundJob<Device, Uri> {
                 return;
             }
 
-            File file = new File(fileDocument.getUri().getPath());
-            Uri contentUri = FileProvider.getUriForFile(getDevice().getContext(), "org.kde.kdeconnect_tp.fileprovider", file);
+            Uri contentUri = FileProvider.getUriForFile(getDevice().getContext(), "org.kde.kdeconnect_tp.debug.fileprovider", rawFile);
 
             reportResult(contentUri);
         } catch (Exception e) {
 
-            Log.e("Shareplugin", "Error receiving file", e);
+            Log.e("Clipboardplugin", "Error receiving file", e);
 
             reportError(e);
         } finally {
@@ -132,25 +137,27 @@ public class ClipboardReceiveFileJob extends BackgroundJob<Device, Uri> {
         return received;
     }
 
-    private DocumentFile getDocumentFileFor(final String filename) throws RuntimeException {
-        // TODO: Consider adding it as a config option
-        final String defaultPath = ShareSettingsFragment.getDefaultDestinationDirectory().getAbsolutePath();
-        final String filenameToUse = FilesHelper.findNonExistingNameForNewFile(defaultPath, filename);
-        final DocumentFile destinationFolderDocument = DocumentFile.fromFile(new File(defaultPath));
+    private Pair<File, DocumentFile> getDocumentFileFor(final String filename) {
+        File pictureDir = getDevice().getContext().getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+        if (pictureDir == null) {
+            throw new RuntimeException("Could not access Pictures directory");
+        }
 
+        String filenameToUse = FilesHelper.findNonExistingNameForNewFile(pictureDir.getAbsolutePath(), filename);
+        File targetFile = new File(pictureDir, filenameToUse);
+
+        DocumentFile folderDocument = DocumentFile.fromFile(pictureDir);
         String displayName = FilenameUtils.getBaseName(filenameToUse);
         String mimeType = FilesHelper.getMimeTypeFromFile(filenameToUse);
-
         if ("*/*".equals(mimeType)) {
             displayName = filenameToUse;
         }
 
-        DocumentFile fileDocument = destinationFolderDocument.createFile(mimeType, displayName);
-
+        DocumentFile fileDocument = folderDocument.createFile(mimeType, displayName);
         if (fileDocument == null) {
-            throw new RuntimeException(getDevice().getContext().getString(R.string.cannot_create_file, filenameToUse));
+            throw new RuntimeException("Failed to create file: " + filenameToUse);
         }
 
-        return fileDocument;
+        return new Pair<>(targetFile, fileDocument);
     }
 }
