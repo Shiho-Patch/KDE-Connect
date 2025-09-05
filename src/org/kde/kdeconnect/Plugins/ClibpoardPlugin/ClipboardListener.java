@@ -12,9 +12,11 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
 import androidx.core.content.ContextCompat;
 
@@ -132,6 +134,18 @@ public class ClipboardListener {
             updateTimestamp = System.currentTimeMillis();
             currentContent = text;
             cm.setText(text);
+        }
+    }
+
+    public void setFile(Uri filename) {
+        try {
+            if (cm != null && filename != null) {
+                updateTimestamp = System.currentTimeMillis();
+                ClipData clip = ClipData.newUri(context.getContentResolver(), "URI", filename);
+                cm.setPrimaryClip(clip);
+            }
+        } catch (Exception e) {
+            Log.d("ClipboardPlugin", e.toString());
         }
     }
 
