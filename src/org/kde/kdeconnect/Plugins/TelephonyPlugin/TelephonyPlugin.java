@@ -55,6 +55,13 @@ public class TelephonyPlugin extends Plugin {
      */
     public final static String PACKET_TYPE_TELEPHONY = "kdeconnect.telephony";
 
+    // Below existing PACKET_TYPE_* constants:
+
+    // capability packet to desktop (used by CLI preflight)
+    // MR NOTE - This complements, not replaces, existing telephony packets.
+    private static final String PACKET_TYPE_TELEPHONY_STATE = "kdeconnect.telephony.state";
+
+
     /**
      * Packet sent to indicate the user has requested the device mute its ringer
      * <p>
@@ -97,6 +104,49 @@ public class TelephonyPlugin extends Plugin {
             }
         }
     };
+
+    // airplane-mode probe (no runtime permission required)
+    private boolean isAirplaneModeOn() {
+        try {
+            return android.provider.Settings.Global.getInt(
+                    context.getContentResolver(),
+                    android.provider.Settings.Global.AIRPLANE_MODE_ON, 0
+            ) == 1;
+        } catch (Exception ignore) {
+            return false;
+        }
+    }
+
+    // receiver to refresh state when airplane mode toggles
+    private final BroadcastReceiver airplaneReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            sendTelephonyState(); // re-evaluate on toggle
+        }
+    };
+
+
+    // feature gate for SMS capability (no runtime permission)
+    private boolean isSmsCapable() {
+        PackageManager pm = context.getPackageManager();
+        return pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY);
+    }
+
+    // emit capability to desktop
+    private void sendTelephonyState() {
+        boolean airplane = isAirplaneModeOn();
+        boolean smsCap = isSmsCapable();
+        boolean canSend = smsCap && !airplane;  // MR NOT: conservative and permission-free
+
+        NetworkPacket np = new NetworkPacket(PACKET_TYPE_TELEPHONY_STATE);
+        np.set("airplaneMode", airplane);       // optional context
+        np.set("isSmsCapable", smsCap);         // optional context
+        np.set("canSendSms", canSend);          // primary signal
+
+        getDevice().sendPacket(np);
+        Log.i("TelephonyPlugin", "telephony.state sent: canSendSms=" + canSend
+                + " plane=" + airplane + " smsCapable=" + smsCap); // DEBUG
+    }
 
     @Override
     public @NonNull String getDisplayName() {
@@ -221,6 +271,8 @@ public class TelephonyPlugin extends Plugin {
         return R.string.telephony_permission_explanation;
     }
 
+
+
     @Override
     protected int getOptionalPermissionExplanation() {
         return R.string.telephony_optional_permission_explanation;
@@ -228,16 +280,28 @@ public class TelephonyPlugin extends Plugin {
 
     @Override
     public boolean onCreate() {
+
         IntentFilter filter = new IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED);
         filter.setPriority(500);
         context.registerReceiver(receiver, filter);
+
+        //  listen for airplane-mode changes (no extra permission)
+        IntentFilter af = new IntentFilter(Intent.ACTION_AIRPLANE_MODE_CHANGED);
+        context.registerReceiver(airplaneReceiver, af);
+
+        //  emit initial capability once plugin starts
+        sendTelephonyState();
+
         return true;
     }
+
 
     @Override
     public void onDestroy() {
         context.unregisterReceiver(receiver);
+        try { context.unregisterReceiver(airplaneReceiver); } catch (Exception ignore) {}
     }
+    //public void onDestroy() {context.unregisterReceiver(receiver);    }
 
     @Override
     public boolean onPacketReceived(@NonNull NetworkPacket np) {
@@ -271,12 +335,14 @@ public class TelephonyPlugin extends Plugin {
     @Override
     public @NonNull String[] getOutgoingPacketTypes() {
         return new String[]{
-                PACKET_TYPE_TELEPHONY
+                PACKET_TYPE_TELEPHONY,
+                PACKET_TYPE_TELEPHONY_STATE
         };
     }
 
     @Override
     public @NonNull String[] getRequiredPermissions() {
+        // MR NOTE : leave original required permissions intact (other features rely on them)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             return new String[]{
                     Manifest.permission.READ_PHONE_STATE,
@@ -286,6 +352,8 @@ public class TelephonyPlugin extends Plugin {
             return ArrayUtils.EMPTY_STRING_ARRAY;
         }
     }
+
+
 
     @Override
     public @NonNull String[] getOptionalPermissions() {
