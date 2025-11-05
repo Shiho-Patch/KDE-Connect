@@ -13,6 +13,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.widget.Toast;
 
@@ -20,9 +21,12 @@ import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 
+import org.kde.kdeconnect.Helpers.FilesHelper;
 import org.kde.kdeconnect.NetworkPacket;
 import org.kde.kdeconnect.Plugins.Plugin;
 import org.kde.kdeconnect.Plugins.PluginFactory;
+import org.kde.kdeconnect.async.BackgroundJob;
+import org.kde.kdeconnect.async.BackgroundJobHandler;
 import org.kde.kdeconnect_tp.R;
 
 @PluginFactory.LoadablePlugin
@@ -39,6 +43,16 @@ public class ClipboardPlugin extends Plugin {
     private final static String PACKET_TYPE_CLIPBOARD = "kdeconnect.clipboard";
 
     /**
+     * Packet containing just name of the file and it's data in the clipboard.
+     * <p>
+     * The body should look like so:
+     * {
+     * "filename": "image.jpg"
+     * }
+     */
+    public final static String PACKET_TYPE_CLIPBOARD_FILE = "kdeconnect.clipboard.file";
+
+    /**
      * Packet containing clipboard contents and a timestamp that the contents were last updated, sent
      * on first connection
      * <p>
@@ -52,6 +66,37 @@ public class ClipboardPlugin extends Plugin {
      * }
      */
     private final static String PACKET_TYPE_CLIPBOARD_CONNECT = "kdeconnect.clipboard.connect";
+
+    private final BackgroundJobHandler backgroundJobHandler = BackgroundJobHandler.newFixedThreadPoolBackgroundJobHandler(2);
+    private final UploadCallback uploadFileJobCallback = new UploadCallback();
+    private final ReceiveCallback receiveFileJobCallback = new ReceiveCallback();
+    private ClipboardUploadFileJob uploadFileJob;
+    private ClipboardReceiveFileJob receiveFileJob;
+
+    private class UploadCallback implements BackgroundJob.Callback<Void> {
+        @Override
+        public void onResult(@NonNull BackgroundJob job, Void result) {
+            uploadFileJob = null;
+        }
+
+        @Override
+        public void onError(@NonNull BackgroundJob job, @NonNull Throwable error) {
+            uploadFileJob = null;
+        }
+    }
+
+    private class ReceiveCallback implements BackgroundJob.Callback<Uri> {
+        @Override
+        public void onError(@NonNull BackgroundJob job, @NonNull Throwable error) {
+            receiveFileJob = null;
+        }
+
+        @Override
+        public void onResult(@NonNull BackgroundJob<?, ?> job, Uri result) {
+            ClipboardListener.instance(context).setFile(result);
+            receiveFileJob = null;
+        }
+    }
 
     @Override
     public @NonNull String getDisplayName() {
@@ -69,6 +114,9 @@ public class ClipboardPlugin extends Plugin {
         switch (np.getType()) {
             case (PACKET_TYPE_CLIPBOARD):
                 ClipboardListener.instance(context).setText(content);
+                return true;
+            case (PACKET_TYPE_CLIPBOARD_FILE):
+                receiveClipboardFile(np);
                 return true;
             case(PACKET_TYPE_CLIPBOARD_CONNECT):
                 long packetTime = np.getLong("timestamp");
@@ -93,6 +141,25 @@ public class ClipboardPlugin extends Plugin {
         getDevice().sendPacket(np);
     }
 
+    void propagateClipboard(Uri uri) {
+        if (uploadFileJob == null || !uploadFileJob.isRunning()) {
+            NetworkPacket np = FilesHelper.uriToNetworkPacket(context, uri, PACKET_TYPE_CLIPBOARD_FILE);
+            uploadFileJob = new ClipboardUploadFileJob(getDevice(), np, uploadFileJobCallback);
+            backgroundJobHandler.runJob(uploadFileJob);
+        } else {
+            Toast.makeText(this.context, R.string.pref_plugin_clipboard_busy, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    public void receiveClipboardFile(NetworkPacket np) {
+        if (receiveFileJob == null || !receiveFileJob.isRunning()) {
+            receiveFileJob = new ClipboardReceiveFileJob(getDevice(), np, receiveFileJobCallback);
+            backgroundJobHandler.runJob(receiveFileJob);
+        } else {
+            Toast.makeText(this.context, R.string.pref_plugin_clipboard_busy, Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void sendConnectPacket() {
         String content = ClipboardListener.instance(context).getCurrentContent();
         if (content == null) {
@@ -111,6 +178,7 @@ public class ClipboardPlugin extends Plugin {
     public boolean onCreate() {
         ClipboardListener.instance(context).registerObserver(observer);
         sendConnectPacket();
+
         return true;
     }
 
@@ -121,12 +189,12 @@ public class ClipboardPlugin extends Plugin {
 
     @Override
     public @NonNull String[] getSupportedPacketTypes() {
-        return new String[]{PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT};
+        return new String[]{PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_FILE, PACKET_TYPE_CLIPBOARD_CONNECT};
     }
 
     @Override
     public @NonNull String[] getOutgoingPacketTypes() {
-        return new String[]{PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT};
+        return new String[]{PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_FILE, PACKET_TYPE_CLIPBOARD_CONNECT};
     }
 
     @Override
@@ -153,8 +221,15 @@ public class ClipboardPlugin extends Plugin {
             ClipData.Item item;
             if (clipboardManager.hasPrimaryClip()) {
                 item = clipboardManager.getPrimaryClip().getItemAt(0);
-                String content = item.coerceToText(this.context).toString();
-                this.propagateClipboard(content);
+
+                if (item.getText() != null) {
+                    String content = item.coerceToText(this.context).toString();
+                    this.propagateClipboard(content);
+                } else {
+                    Uri imageUri = item.getUri();
+                    this.propagateClipboard(imageUri);
+                }
+
                 Toast.makeText(this.context, R.string.pref_plugin_clipboard_sent, Toast.LENGTH_SHORT).show();
             }
         }
