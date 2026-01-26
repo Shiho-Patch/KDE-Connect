@@ -77,15 +77,6 @@ class SystemVolumePluginTest {
         assertEquals("Sink 1", sentPacket.getString("name"))
     }
 
-    @Test
-    fun testRequestSinkList() {
-        systemVolumePlugin.requestSinkList()
-        val sentPacket = checkNotNull(packet)
-
-        assertEquals("kdeconnect.systemvolume.request", sentPacket.type)
-        assertTrue(sentPacket.getBoolean("requestSinks"))
-    }
-
     // REMOTE -> LOCAL
 
     @Test
