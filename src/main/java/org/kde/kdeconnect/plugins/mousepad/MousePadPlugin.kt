@@ -173,9 +173,66 @@ class MousePadPlugin : Plugin() {
     }
 
     fun sendText(content: String) {
-        val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
-        np["key"] = content
-        sendPacket(np)
+        android.util.Log.d("MousePadPlugin", "sendText called with length: ${content.length}")
+        
+        // For multi-line text, send line by line with proper cleanup
+        if (content.contains('\n')) {
+            val lines = content.split('\n')
+            android.util.Log.d("MousePadPlugin", "Sending ${lines.size} lines")
+            
+            for (i in lines.indices) {
+                val line = lines[i]
+                android.util.Log.d("MousePadPlugin", "Processing line $i: '${line.take(50)}'")
+                
+                // For lines after the first, clean up IDE auto-completions first
+                if (i > 0) {
+                    Thread.sleep(5)
+                    
+                    // Select entire current line (Home -> Shift+End)
+                    val homeNp = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
+                    homeNp["specialKey"] = 10 // Home
+                    sendPacket(homeNp)
+                    
+                    Thread.sleep(3)
+                    
+                    val shiftEndNp = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
+                    shiftEndNp["specialKey"] = 11 // End
+                    shiftEndNp["shift"] = true
+                    sendPacket(shiftEndNp)
+                    
+                    Thread.sleep(3)
+                    
+                    // Delete selected content
+                    val deleteNp = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
+                    deleteNp["specialKey"] = 13 // Delete (forward)
+                    sendPacket(deleteNp)
+                    
+                    Thread.sleep(5)
+                }
+                
+                // Send the actual line content
+                val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
+                np["key"] = line
+                sendPacket(np)
+                
+                // After each line except the last, press Enter and prepare for next line
+                if (i < lines.size - 1) {
+                    Thread.sleep(5)
+                    
+                    // Press Enter
+                    val enterNp = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
+                    enterNp["specialKey"] = 12 // Enter
+                    sendPacket(enterNp)
+                    
+                    Thread.sleep(20) // Give IDE time to add auto-completions
+                }
+            }
+        } else {
+            // Single line text - send directly
+            val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
+            np["key"] = content
+            sendPacket(np)
+        }
     }
 
     fun sendPacket(np: NetworkPacket) {
