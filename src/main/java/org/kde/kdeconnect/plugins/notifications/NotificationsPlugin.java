@@ -171,7 +171,7 @@ public class NotificationsPlugin extends Plugin implements NotificationReceiver.
         np.set("isCancel", true);
         getDevice().sendPacket(np);
         currentNotifications.remove(id);
-		notificationsIcons.remove(id);
+        notificationsIcons.remove(id);
     }
 
     @Override
@@ -236,20 +236,20 @@ public class NotificationsPlugin extends Plugin implements NotificationReceiver.
 
         NetworkPacket np = new NetworkPacket(PACKET_TYPE_NOTIFICATION);
 
-		Bitmap appIcon = extractIcon(statusBarNotification, notification);
+        Bitmap appIcon = extractIcon(statusBarNotification, notification);
 
-		if (appIcon != null && !appDatabase.getPrivacy(packageName, AppDatabase.PrivacyOptions.BLOCK_IMAGES)) {
-			byte[] iconBytes = getIconBytes(appIcon);
-			String iconHash = getIconHash(iconBytes);
+        if (appIcon != null && !appDatabase.getPrivacy(packageName, AppDatabase.PrivacyOptions.BLOCK_IMAGES)) {
+            byte[] iconBytes = getIconBytes(appIcon);
+            String iconHash = getIconHash(iconBytes);
 
-			if (!iconHash.equals(notificationsIcons.get(key))) {
-				//If it's the same icon, the other end should have it already, so there's no need to send it again.
-				attachIcon(np, iconBytes);
-				notificationsIcons.put(key, iconHash);
-			}
-			//We should always send the icon's hash so the other end can know which icon to use.
-			np.set("payloadHash", iconHash);
-		}
+            if (!iconHash.equals(notificationsIcons.get(key))) {
+                //If it's the same icon, the other end should have it already, so there's no need to send it again.
+                attachIcon(np, iconBytes);
+                notificationsIcons.put(key, iconHash);
+            }
+            //We should always send the icon's hash so the other end can know which icon to use.
+            np.set("payloadHash", iconHash);
+        }
 
 
         np.set("actions", extractActions(notification, key));
