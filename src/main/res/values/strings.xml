@@ -648,4 +648,56 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="presenter_volume_keys_foreground_tip">You can leave the screen on to use the volume keys to go to the previous/next slide</string>
     <string name="presenter_volume_keys_tip">You can leave the screen on or lock your device to use the volume keys to go to the previous/next slide</string>
 
+    <!-- Virtual Camera Plugin -->
+    <string name="pref_plugin_virtualcamera">Virtual Camera</string>
+    <string name="pref_plugin_virtualcamera_desc">Use your phone camera as a webcam on your desktop</string>
+    <string name="virtualcamera_start">Start Streaming</string>
+    <string name="virtualcamera_stop">Stop Streaming</string>
+    <string name="virtualcamera_switch_camera">Switch Camera</string>
+    <string name="virtualcamera_permission_camera">Camera permission is required to stream video</string>
+    <string name="virtualcamera_status_idle">Ready to stream</string>
+    <string name="virtualcamera_status_streaming">Streaming...</string>
+    <string name="virtualcamera_status_disconnected">Device not connected</string>
+    <string name="virtualcamera_settings_resolution">Resolution</string>
+    <string name="virtualcamera_settings_fps">Frame rate</string>
+    <string name="virtualcamera_settings_quality">JPEG quality</string>
+    <string name="virtualcamera_settings_default_camera">Default camera</string>
+    <string name="virtualcamera_camera_back">Back camera</string>
+    <string name="virtualcamera_camera_front">Front camera</string>
+    <string name="virtualcamera_resolution">Resolution</string>
+    <string name="virtualcamera_fps">Frame Rate</string>
+
+    <string-array name="virtualcamera_resolution_entries">
+        <item>480p (640×480)</item>
+        <item>720p (1280×720)</item>
+        <item>1080p (1920×1080)</item>
+    </string-array>
+    <string-array name="virtualcamera_resolution_values" translatable="false">
+        <item>480p</item>
+        <item>720p</item>
+        <item>1080p</item>
+    </string-array>
+
+    <string-array name="virtualcamera_fps_entries">
+        <item>10 FPS</item>
+        <item>15 FPS</item>
+        <item>24 FPS</item>
+        <item>30 FPS</item>
+    </string-array>
+    <string-array name="virtualcamera_fps_values" translatable="false">
+        <item>10</item>
+        <item>15</item>
+        <item>24</item>
+        <item>30</item>
+    </string-array>
+
+    <string-array name="virtualcamera_camera_entries">
+        <item>@string/virtualcamera_camera_back</item>
+        <item>@string/virtualcamera_camera_front</item>
+    </string-array>
+    <string-array name="virtualcamera_camera_values" translatable="false">
+        <item>back</item>
+        <item>front</item>
+    </string-array>
+
 </resources>
