@@ -75,7 +75,7 @@ public class NotificationsPlugin extends Plugin implements NotificationReceiver.
     private AppDatabase appDatabase;
 
     private Set<String> currentNotifications;
-    private Map<String, String> notificationsIcons;
+    private Map<String, String> notificationsIcons; // Here we will map every notification to it's icon(hash)
     private Map<String, RepliableNotification> pendingIntents;
     private MultiValuedMap<String, Notification.Action> actions;
     private boolean serviceReady;
@@ -242,8 +242,8 @@ public class NotificationsPlugin extends Plugin implements NotificationReceiver.
             byte[] iconBytes = getIconBytes(appIcon);
             String iconHash = getIconHash(iconBytes);
 
+            //If it's the same icon, the other end should have it already, so there's no need to send it again.
             if (!iconHash.equals(notificationsIcons.get(key))) {
-                //If it's the same icon, the other end should have it already, so there's no need to send it again.
                 attachIcon(np, iconBytes);
                 notificationsIcons.put(key, iconHash);
             }
