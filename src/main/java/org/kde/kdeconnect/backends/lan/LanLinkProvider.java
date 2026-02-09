@@ -134,7 +134,7 @@ public class LanLinkProvider extends BaseLinkProvider {
 
         InetAddress address = socket.getInetAddress();
 
-        if (!address.isSiteLocalAddress() && !address.isLinkLocalAddress()) {
+        if (!address.isSiteLocalAddress() && !address.isLinkLocalAddress() && !isCgnatAddress(address)) {
             Log.i("LanLinkProvider", "Discarding UDP packet from a non-local IP");
             return;
         }
@@ -205,13 +205,32 @@ public class LanLinkProvider extends BaseLinkProvider {
         return false;
     }
 
+    /**
+     * Checks whether an address belongs to the Carrier-Grade NAT (CGNAT) shared address range.
+     *
+     * CGNAT is an ISP-side NAT deployment where multiple subscribers share public IPv4 addresses.
+     * RFC 6598 reserves 100.64.0.0/10 as "Shared Address Space" for this purpose.
+     *
+     * @param address address to check
+     * @return true if the address is IPv4 and in 100.64.0.0/10, false otherwise
+     */
+    private boolean isCgnatAddress(InetAddress address) {
+        byte[] addr = address.getAddress();
+        if (addr.length != 4) {
+            return false;
+        }
+
+        int ip = ((addr[0] & 0xFF) << 24) | ((addr[1] & 0xFF) << 16);
+        return (ip & 0xffc00000) == 0x64400000; // 100.64.0.0/10
+    }
+
     //I've received their broadcast and should connect to their TCP socket and send my identity.
     @WorkerThread
     private void udpPacketReceived(DatagramPacket packet) throws JSONException, IOException {
 
         final InetAddress address = packet.getAddress();
 
-        if (!address.isSiteLocalAddress() && !address.isLinkLocalAddress()) {
+        if (!address.isSiteLocalAddress() && !address.isLinkLocalAddress() && !isCgnatAddress(address)) {
             Log.i("LanLinkProvider", "Discarding UDP packet from a non-local IP");
             return;
         }
