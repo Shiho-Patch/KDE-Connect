@@ -48,6 +48,7 @@ public class FindMyPhonePlugin extends Plugin {
     private MediaPlayer mediaPlayer;
     private int previousVolume = -1;
     private PowerManager powerManager;
+    private FlashlightManager flashlightManager;
 
     @Override
     public @NonNull String getDisplayName() {
@@ -73,6 +74,7 @@ public class FindMyPhonePlugin extends Plugin {
         notificationId = (int) System.currentTimeMillis();
         audioManager = ContextCompat.getSystemService(context, AudioManager.class);
         powerManager = ContextCompat.getSystemService(context, PowerManager.class);
+        flashlightManager = new FlashlightManager(context);
 
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         Uri ringtone;
@@ -111,6 +113,8 @@ public class FindMyPhonePlugin extends Plugin {
         audioManager = null;
         mediaPlayer.release();
         mediaPlayer = null;
+
+        flashlightManager = null;
     }
 
     @Override
@@ -121,11 +125,9 @@ public class FindMyPhonePlugin extends Plugin {
             intent.putExtra(FindMyPhoneActivity.EXTRA_DEVICE_ID, getDevice().getDeviceId());
             context.startActivity(intent);
         } else {
-            if (!checkOptionalPermissions()) {
-                return false;
-            }
             if (powerManager.isInteractive()) {
                 startPlaying();
+                startFlashing();
                 showBroadcastNotification();
             } else {
                 showActivityNotification();
@@ -178,6 +180,12 @@ public class FindMyPhonePlugin extends Plugin {
         }
     }
 
+    void startFlashing() {
+        if (isPermissionGranted(Manifest.permission.CAMERA)) {
+            flashlightManager.startFlashing();
+        }
+    }
+
     void hideNotification() {
         notificationManager.cancel(notificationId);
     }
@@ -197,6 +205,10 @@ public class FindMyPhonePlugin extends Plugin {
         } catch (IOException e) {
             e.printStackTrace();
         }
+    }
+
+    void stopFlashing() {
+        flashlightManager.stopFlashing();
     }
 
     boolean isPlaying() {
@@ -233,8 +245,19 @@ public class FindMyPhonePlugin extends Plugin {
         }
     }
 
+    @NonNull
+    @Override
+    protected String[] getOptionalPermissions() {
+        return new String[]{Manifest.permission.CAMERA};
+    }
+
     @Override
     protected int getPermissionExplanation() {
         return R.string.findmyphone_notifications_explanation;
+    }
+
+    @Override
+    protected int getOptionalPermissionExplanation() {
+        return R.string.findmyphone_camera_explanation;
     }
 }
