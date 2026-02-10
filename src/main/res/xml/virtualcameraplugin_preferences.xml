@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: 2024 KDE Connect Developers
+  SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <ListPreference
+        android:key="virtualcamera_resolution"
+        android:title="@string/virtualcamera_settings_resolution"
+        android:entries="@array/virtualcamera_resolution_entries"
+        android:entryValues="@array/virtualcamera_resolution_values"
+        android:defaultValue="720p"
+        app:useSimpleSummaryProvider="true" />
+
+    <ListPreference
+        android:key="virtualcamera_fps"
+        android:title="@string/virtualcamera_settings_fps"
+        android:entries="@array/virtualcamera_fps_entries"
+        android:entryValues="@array/virtualcamera_fps_values"
+        android:defaultValue="15"
+        app:useSimpleSummaryProvider="true" />
+
+    <SeekBarPreference
+        android:key="virtualcamera_quality"
+        android:title="@string/virtualcamera_settings_quality"
+        android:max="100"
+        android:defaultValue="80"
+        app:min="30"
+        app:showSeekBarValue="true" />
+
+    <ListPreference
+        android:key="virtualcamera_default_camera"
+        android:title="@string/virtualcamera_settings_default_camera"
+        android:entries="@array/virtualcamera_camera_entries"
+        android:entryValues="@array/virtualcamera_camera_values"
+        android:defaultValue="back"
+        app:useSimpleSummaryProvider="true" />
+
+</PreferenceScreen>
