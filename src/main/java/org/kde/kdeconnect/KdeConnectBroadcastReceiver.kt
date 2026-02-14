@@ -14,37 +14,44 @@ import android.util.Log
 
 class KdeConnectBroadcastReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        // Log.e("KdeConnect", "Broadcast event: "+intent.getAction());
 
         val action = intent.action
 
         when (action) {
-            Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                Log.i("KdeConnect", "MyUpdateReceiver")
+
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_BOOT_COMPLETED -> {
+
+                if (BackgroundService.isUserPaused(context)) {
+                    Log.i("KdeConnect", "Auto start BLOCKED (user paused)")
+                    return
+                }
+
+                Log.i("KdeConnect", "Auto start allowed")
                 BackgroundService.Start(context)
             }
 
-            Intent.ACTION_BOOT_COMPLETED -> {
-                Log.i("KdeConnect", "KdeConnectBroadcastReceiver")
-                try {
-                    BackgroundService.Start(context)
-                } catch (e: IllegalStateException) { // To catch ForegroundServiceStartNotAllowedException
-                    Log.w("BroadcastReceiver", "Couldn't start the foreground service.", e)
+
+            WifiManager.SUPPLICANT_CONNECTION_CHANGE_ACTION,
+            WifiManager.WIFI_STATE_CHANGED_ACTION,
+            ConnectivityManager.CONNECTIVITY_ACTION,
+            Intent.ACTION_SCREEN_ON -> {
+
+                val paused = BackgroundService.isUserPaused(context)
+                val running = BackgroundService.instance != null
+
+                if (paused) {
+                    Log.i("KdeConnect", "Refresh BLOCKED (paused=$paused, running=$running)")
+                    return
                 }
-            }
 
-            WifiManager.SUPPLICANT_CONNECTION_CHANGE_ACTION, WifiManager.WIFI_STATE_CHANGED_ACTION, ConnectivityManager.CONNECTIVITY_ACTION -> {
-                Log.i("KdeConnect", "Connection state changed, trying to connect")
+                Log.i("KdeConnect", "Refreshing connections")
                 BackgroundService.ForceRefreshConnections(context)
             }
 
-            Intent.ACTION_SCREEN_ON -> try {
-                BackgroundService.ForceRefreshConnections(context)
-            } catch (e: IllegalStateException) { // To catch ForegroundServiceStartNotAllowedException
-                Log.w("BroadcastReceiver", "Couldn't start the foreground service.", e)
-            }
 
             else -> Log.i("BroadcastReceiver", "Ignoring broadcast event: ${intent.action}")
         }
+
     }
 }

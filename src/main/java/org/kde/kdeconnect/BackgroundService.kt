@@ -98,6 +98,12 @@ class BackgroundService : Service() {
     /** This will called only once, even if we launch the service intent several times */
     @MainThread
     override fun onCreate() {
+        if (isUserPaused(this)) {
+            Log.d(LOG_TAG, "Service created in PAUSED state → stopping self")
+            requestTileUpdate()
+            stopSelf()
+            return
+        }
         super.onCreate()
         Log.d("KdeConnect/BgService", "onCreate")
         this.applicationInstance = KdeConnect.getInstance()
@@ -138,6 +144,7 @@ class BackgroundService : Service() {
             linkProvider.onStart()
         }
         initialized = true
+        requestTileUpdate()
     }
 
     fun changePersistentNotificationVisibility(visible: Boolean) {
@@ -223,6 +230,16 @@ class BackgroundService : Service() {
         return notification.build()
     }
 
+    private fun requestTileUpdate() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val component = android.content.ComponentName(
+                this,
+                KdeConnectTileService::class.java
+            )
+            android.service.quicksettings.TileService.requestListeningState(this, component)
+        }
+    }
+
     override fun onDestroy() {
         Log.d("KdeConnect/BgService", "onDestroy")
         initialized = false
@@ -230,6 +247,9 @@ class BackgroundService : Service() {
             linkProvider.onStop()
         }
         KdeConnect.getInstance().removeDeviceListChangedCallback("BackgroundService")
+        instance = null
+        setUserPaused(applicationContext, true)   // ⭐ TRUE FIX
+        requestTileUpdate()                       // refresh UI
         super.onDestroy()
     }
 
@@ -285,10 +305,22 @@ class BackgroundService : Service() {
         }
 
         fun Start(context: Context) {
+
+            if (isUserPaused(context)) {
+                Log.d(LOG_TAG, "Start blocked: user paused")
+                return
+            }
+
+            if (instance != null) {
+                Log.d(LOG_TAG, "Start ignored: already running")
+                return
+            }
             Log.d(LOG_TAG, "Start")
             val intent = Intent(context, BackgroundService::class.java)
             ContextCompat.startForegroundService(context, intent)
         }
+
+
 
         @JvmStatic
         fun ForceRefreshConnections(context: Context) {
@@ -297,5 +329,61 @@ class BackgroundService : Service() {
             intent.putExtra("refresh", true)
             ContextCompat.startForegroundService(context, intent)
         }
+
+        private const val PREFS = "kdeconnect_prefs"
+        private const val KEY_PAUSED = "paused_by_user"
+
+        private fun isPaused(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_PAUSED, false)
+
+        @JvmStatic
+        fun isUserPaused(context: Context): Boolean = isPaused(context)
+
+        @JvmStatic
+        fun setUserPaused(context: Context, value: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_PAUSED, value).commit()
+        }
+
+        @JvmStatic
+        fun shutdown(context: Context) {
+
+            // 1️⃣ Mark paused FIRST (single source of truth)
+            setUserPaused(context, true)
+
+            val service = instance
+
+            if (service != null) {
+
+                // 2️⃣ Stop all discovery providers
+                for (provider in service.linkProviders) {
+                    provider.onStop()
+                }
+
+                // 3️⃣ Disconnect every connected device (THIS fixes PC still connected)
+                for (device in KdeConnect.getInstance().devices.values) {
+                    device.disconnect()
+                }
+
+                // 4️⃣ Remove foreground notification
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    service.stopForeground(STOP_FOREGROUND_REMOVE)
+                } else {
+                    @Suppress("DEPRECATION")
+                    service.stopForeground(true)
+                }
+
+                // 5️⃣ Stop the service lifecycle
+                service.stopSelf()
+            }
+
+            // 6️⃣ Extra safety: ask Android to stop it too
+            val intent = Intent(context, BackgroundService::class.java)
+            context.stopService(intent)
+
+            // 7️⃣ Clear static reference
+            instance = null
+            initialized = false
+        }
+
     }
 }
