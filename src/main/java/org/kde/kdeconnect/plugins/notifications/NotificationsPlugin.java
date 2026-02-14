@@ -11,6 +11,7 @@ import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.RemoteInput;
+import android.app.Person;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -59,6 +60,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.List;
 
 @PluginFactory.LoadablePlugin
 public class NotificationsPlugin extends Plugin implements NotificationReceiver.NotificationListener {
@@ -178,16 +180,16 @@ public class NotificationsPlugin extends Plugin implements NotificationReceiver.
     public void onNotificationPosted(StatusBarNotification statusBarNotification) {
         if (sharedPreferences != null && sharedPreferences.getBoolean(context.getString(PREF_NOTIFICATION_SCREEN_OFF),false)){
             if (keyguardManager != null && keyguardManager.inKeyguardRestrictedInputMode()){
-                sendNotification(statusBarNotification, false);
+                sendNotification(statusBarNotification, false, false);
             }
         }else {
-            sendNotification(statusBarNotification, false);
+            sendNotification(statusBarNotification, false, false);
         }
     }
 
     // isPreexisting is true for notifications that we are sending in response to a request command
     // and that we want to send with the "silent" flag set
-    private void sendNotification(StatusBarNotification statusBarNotification, boolean isPreexisting) {
+    private void sendNotification(StatusBarNotification statusBarNotification, boolean isPreexisting, boolean doSync) {
 
         Notification notification = statusBarNotification.getNotification();
 
@@ -251,6 +253,17 @@ public class NotificationsPlugin extends Plugin implements NotificationReceiver.
             np.set("payloadHash", iconHash);
         }
 
+		boolean isConversation = notification.extras.containsKey(Notification.EXTRA_MESSAGES);
+		boolean isGroupConversation = notification.extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION);
+		byte messagesCount = 0;
+
+		if (isConversation) {
+			messagesCount = (byte) BundleCompat.getParcelableArray(notification.extras, Notification.EXTRA_MESSAGES, Parcelable.class).length;
+			np.set("messagesCount", messagesCount);
+		}
+		if (isGroupConversation) {
+			isGroupConversation = notification.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION);
+		}
 
         np.set("actions", extractActions(notification, key));
 
@@ -259,32 +272,43 @@ public class NotificationsPlugin extends Plugin implements NotificationReceiver.
         np.set("appName", StringUtils.defaultString(appName, packageName));
         np.set("time", Long.toString(statusBarNotification.getPostTime()));
         np.set("silent", isPreexisting);
+		np.set("isConversation", isConversation);
+		np.set("isGroupConversation", isGroupConversation);
+		np.set("isSyncing", doSync);
 
-        if (!appDatabase.getPrivacy(packageName, AppDatabase.PrivacyOptions.BLOCK_CONTENTS)) {
-            RepliableNotification rn = extractRepliableNotification(statusBarNotification);
-            if (rn != null) {
-                np.set("requestReplyId", rn.id);
-                pendingIntents.put(rn.id, rn);
-            }
-            np.set("ticker", getTickerText(notification));
+		if (isGroupConversation) {
+			np.set("groupName", extractStringFromExtra(notification.extras, NotificationCompat.EXTRA_CONVERSATION_TITLE));
+		}
 
-            Pair<String, String> conversation = extractConversation(notification);
+		if (!appDatabase.getPrivacy(packageName, AppDatabase.PrivacyOptions.BLOCK_CONTENTS)) {
+			RepliableNotification rn = extractRepliableNotification(statusBarNotification);
+			if (rn != null) {
+				np.set("requestReplyId", rn.id);
+				pendingIntents.put(rn.id, rn);
+			}
+			np.set("ticker", getTickerText(notification));
 
-            String title = conversation.first;
-            if (title == null) {
-                title = extractStringFromExtra(getExtras(notification), NotificationCompat.EXTRA_TITLE);
-            }
-            if (title != null) {
-                np.set("title", title);
-            }
+			byte index = 0;
 
-            String text = extractText(notification, conversation);
-            if (text != null) {
-                np.set("text", text);
-            }
-        }
+			do {
+				Pair<String, String> conversation = extractConversation(notification, doSync ? index : -1);
 
-        getDevice().sendPacket(np);
+				String title = conversation.first;
+				if (title == null) {
+					title = extractStringFromExtra(getExtras(notification), NotificationCompat.EXTRA_TITLE);
+				}
+				if (title != null){
+					np.set("title", title);
+				}
+				String text = extractText(notification, conversation);
+				if (text != null) {
+					np.set("text", text);
+				}
+				getDevice().sendPacket(np);
+
+				index++;
+			} while (doSync && index < messagesCount);
+		}
     }
 
     private String extractText(Notification notification, Pair<String, String> conversation) {
@@ -369,37 +393,19 @@ public class NotificationsPlugin extends Plugin implements NotificationReceiver.
         return jsonArray;
     }
 
-    private Pair<String, String> extractConversation(Notification notification) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N)
-            return new Pair<>(null, null);
-
-        if (!notification.extras.containsKey(Notification.EXTRA_MESSAGES))
+    private Pair<String, String> extractConversation(Notification notification, byte index) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !notification.extras.containsKey(Notification.EXTRA_MESSAGES))
             return new Pair<>(null, null);
 
         Parcelable[] ms = BundleCompat.getParcelableArray(notification.extras, Notification.EXTRA_MESSAGES, Parcelable.class);
 
-        if (ms == null)
-            return new Pair<>(null, null);
+		List<Notification.MessagingStyle.Message> messages = Notification.MessagingStyle.Message.getMessagesFromBundleArray(ms);
 
-        String title = notification.extras.getString(Notification.EXTRA_CONVERSATION_TITLE);
+		Notification.MessagingStyle.Message message = messages.get(index == -1 ? messages.size() - 1 : index);
 
-        boolean isGroupConversation = notification.extras.getBoolean(NotificationCompat.EXTRA_IS_GROUP_CONVERSATION);
+        Person sender = message.getSenderPerson();
 
-        StringBuilder messagesBuilder = new StringBuilder();
-
-        for (Parcelable p : ms) {
-            Bundle m = (Bundle) p;
-
-            if (isGroupConversation && m.containsKey("sender")) {
-                messagesBuilder.append(m.get("sender"));
-                messagesBuilder.append(": ");
-            }
-
-            messagesBuilder.append(extractStringFromExtra(m, "text"));
-            messagesBuilder.append("\n");
-        }
-
-        return new Pair<>(title, messagesBuilder.toString());
+        return new Pair<String, String>(sender.getName().toString(), message.getText().toString());
     }
 
     private Bitmap drawableToBitmap(Drawable drawable) {
@@ -538,7 +544,7 @@ public class NotificationsPlugin extends Plugin implements NotificationReceiver.
             return; //Can happen only on API 23 and lower
         }
         for (StatusBarNotification notification : notifications) {
-            sendNotification(notification, true);
+            sendNotification(notification, true, false);
         }
     }
 
@@ -577,7 +583,12 @@ public class NotificationsPlugin extends Plugin implements NotificationReceiver.
             NotificationReceiver.RunCommand(context, service -> service.cancelNotification(dismissedId));
         } else if (np.has("requestReplyId") && np.has("message")) {
             replyToNotification(np.getString("requestReplyId"), np.getString("message"));
-        }
+        } else if (np.getBoolean("doSync")) {
+			NotificationReceiver.RunCommand(context, service -> {
+				final StatusBarNotification notification = service.getActiveNotifications(new String[]{ np.getString("key") })[0];
+				sendNotification(notification, np.getString("reason") == "new" ? true : false, true);
+			});
+		}
 
         return true;
     }
