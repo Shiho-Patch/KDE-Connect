@@ -290,16 +290,25 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     override fun onStart() {
         super.onStart()
+
+        // User opened the app → resume service
+        BackgroundService.setUserPaused(applicationContext, false)
         BackgroundService.Start(applicationContext)
-        KdeConnect.getInstance().addDeviceListChangedCallback(this::class.simpleName!!) { runOnUiThread { updateDeviceList() } }
+
+        KdeConnect.getInstance().addDeviceListChangedCallback(
+            TAG
+        ) { runOnUiThread { updateDeviceList() } }
+
         updateDeviceList()
         onBackPressedDispatcher.addCallback(mainFragmentCallback)
         onBackPressedDispatcher.addCallback(closeDrawerCallback)
+
         if (mDrawerLayout == null) closeDrawerCallback.isEnabled = false
     }
 
+
     override fun onStop() {
-        KdeConnect.getInstance().removeDeviceListChangedCallback(this::class.simpleName!!)
+        KdeConnect.getInstance().removeDeviceListChangedCallback(TAG)
         mainFragmentCallback.remove()
         closeDrawerCallback.remove()
         super.onStop()
@@ -407,6 +416,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     companion object {
+        const val TAG = "MainActivity"
         const val EXTRA_DEVICE_ID = "deviceId"
         const val PAIR_REQUEST_STATUS = "pair_req_status"
         const val PAIRING_ACCEPTED = "accepted"
